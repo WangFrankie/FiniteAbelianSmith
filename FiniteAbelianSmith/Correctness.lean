@@ -5,6 +5,7 @@ Authors: Frankie Wang
 -/
 
 import FiniteAbelianSmith.InvariantFactors
+import FiniteAbelianSmith.DecompositionProfile
 import Mathlib.Data.Fintype.OfMap
 
 /-!
@@ -572,6 +573,24 @@ theorem tablePrimaryRankAtLeast_eq_primeMultiplicity_card_killed_sub
   rw [tableKilledPrimeLog_eq_primeMultiplicity_card_killed]
   rw [tableKilledPrimeLog_eq_primeMultiplicity_card_killed]
 
+/-- If the ambient killed-cardinality profile of a valid table is the profile
+attached to a list of primary exponents, then the executable primary
+reconstruction repeats each `p ^ k` with the exact exponent multiplicity. -/
+theorem primaryInvariantPowersOfValidTable_eq_countEq_of_killedCardProfile
+    {G : Type*} [CommGroup G] [DecidableEq G] (table : ValidMulTable G)
+    {p : ℕ} {exps : List ℕ}
+    (hrank : ∀ k,
+      primeMultiplicity p (table.killedCard (p ^ k)) -
+        primeMultiplicity p (table.killedCard (p ^ (k - 1))) =
+          primaryRankAtLeastOfExponents exps k) :
+    primaryInvariantPowersOfMulTable table.elems table.tableOne table.tableMul p =
+      (positiveIndices (primeMultiplicity p table.elems.length)).flatMap fun k =>
+        List.replicate (exponentCountEq exps k) (p ^ k) := by
+  apply primaryInvariantPowersOfMulTable_eq_countEq_of_rankAtLeast
+  intro k
+  rw [tablePrimaryRankAtLeast_eq_primeMultiplicity_card_killed_sub]
+  exact hrank k
+
 /-- A valid table whose certificate-aware search succeeds is classified by the
 computed invariant factors. -/
 theorem invariantFactorsOfMulTable_correct_of_certifiedSearch
@@ -625,11 +644,24 @@ theorem invariantFactorsOfMulTable_correct {G : Type*} [CommGroup G] [DecidableE
   apply invariantFactorsOfMulTable_correct_of_equiv
   letI : Fintype G := table.fintype
   haveI : Finite G := table.finite
+  classical
   rcases CommGroup.equiv_prod_multiplicative_zmod_of_finite G with
-    ⟨_ι, _hι, _n, _hn, _hstructure⟩
+    ⟨ι, hι, n, _hn, hstructure⟩
+  letI : Fintype ι := hι
+  have hprimary : ∀ p,
+      primaryInvariantPowersOfMulTable table.elems table.tableOne table.tableMul p =
+        (positiveIndices (primeMultiplicity p table.elems.length)).flatMap fun k =>
+          List.replicate (exponentCountEq (primaryExponentsOfDecomposition n p) k) (p ^ k) := by
+    intro p
+    apply primaryInvariantPowersOfValidTable_eq_countEq_of_killedCardProfile
+    intro k
+    unfold ValidMulTable.killedCard
+    exact killedCardRank_eq_primaryRankAtLeastOfDecomposition
+      (G := G) (n := n) hstructure p k
   -- Remaining mathematical step: prove that the killed-count output agrees with
   -- the invariant-factor decomposition supplied by the finite abelian group
-  -- structure theorem, then transport that decomposition to `standardZModProduct`.
+  -- structure theorem. The local fact `hprimary` is now the precise bridge from
+  -- that decomposition's killed profile to each executable primary component.
   sorry
 
 /-- Extract the certified multiplicative equivalence supplied by

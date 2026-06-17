@@ -4,7 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Frankie Wang
 -/
 
-import FiniteAbelianSmith.KilledCounts
+import FiniteAbelianSmith.PrimaryProfile
 
 /-!
 # Primary Components
@@ -70,6 +70,35 @@ def primaryInvariantPowersOfMulTable {α : Type*} [DecidableEq α] (elems : List
       (tablePrimaryRankAtLeast elems one mul p k -
         tablePrimaryRankAtLeast elems one mul p (k + 1))
       (p ^ k)
+
+/-- If a table has the primary killed-count profile attached to a list of
+exponents, then the table-level primary reconstruction is the abstract profile
+reconstruction from those exponents. -/
+theorem primaryInvariantPowersOfMulTable_eq_primaryPowersOfExponentProfile_of_rankAtLeast
+    {α : Type*} [DecidableEq α] {elems : List α} {one : α} {mul : α → α → α}
+    {p : ℕ} {exps : List ℕ}
+    (hrank : ∀ k,
+      tablePrimaryRankAtLeast elems one mul p k = primaryRankAtLeastOfExponents exps k) :
+    primaryInvariantPowersOfMulTable elems one mul p =
+      primaryPowersOfExponentProfile p (primeMultiplicity p elems.length) exps := by
+  unfold primaryInvariantPowersOfMulTable primaryPowersOfExponentProfile
+  apply List.flatMap_congr
+  intro k _
+  simp [primaryExactRankOfExponents, hrank]
+
+/-- If a table has the primary killed-count profile attached to a list of
+exponents, then the executable primary reconstruction repeats each `p ^ k` by
+the number of exponents exactly equal to `k`. -/
+theorem primaryInvariantPowersOfMulTable_eq_countEq_of_rankAtLeast
+    {α : Type*} [DecidableEq α] {elems : List α} {one : α} {mul : α → α → α}
+    {p : ℕ} {exps : List ℕ}
+    (hrank : ∀ k,
+      tablePrimaryRankAtLeast elems one mul p k = primaryRankAtLeastOfExponents exps k) :
+    primaryInvariantPowersOfMulTable elems one mul p =
+      (positiveIndices (primeMultiplicity p elems.length)).flatMap fun k =>
+        List.replicate (exponentCountEq exps k) (p ^ k) := by
+  rw [primaryInvariantPowersOfMulTable_eq_primaryPowersOfExponentProfile_of_rankAtLeast hrank,
+    primaryPowersOfExponentProfile_eq_countEq]
 
 /-- The primary elementary divisors recovered for a positive `p` are positive. -/
 theorem primaryInvariantPowersOfMulTable_positive {α : Type*} [DecidableEq α]
