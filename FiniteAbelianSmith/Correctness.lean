@@ -884,12 +884,85 @@ noncomputable def primaryComponentRowsOfDecomposition {ι : Type*} [Fintype ι] 
     (n : ι → ℕ) (N : ℕ) : List (List ℕ) :=
   (distinctPrimeFactors N).map fun p => primaryComponentRowOfDecomposition n N p
 
+/-- Uniform recursive product over a list of cyclic orders, with `ZMod 1` as the
+empty product. -/
+@[reducible]
+def listedZModProduct : List ℕ → Type
+  | [] => Multiplicative (ZMod 1)
+  | n :: ns => Multiplicative (ZMod n) × listedZModProduct ns
+
+@[reducible]
+private def listedZModProductCommGroup : (ns : List ℕ) → CommGroup (listedZModProduct ns)
+  | [] => inferInstance
+  | _ :: ns => by
+      letI := listedZModProductCommGroup ns
+      infer_instance
+
+@[reducible]
+instance instCommGroupListedZModProduct (ns : List ℕ) : CommGroup (listedZModProduct ns) :=
+  listedZModProductCommGroup ns
+
+/-- Convert the uniform listed product to the repo's display-oriented recursive
+standard product. -/
+noncomputable def listedZModProduct_mulEquiv_standardZModProduct :
+    (ns : List ℕ) → listedZModProduct ns ≃* standardZModProduct ns
+  | [] => MulEquiv.refl _
+  | n :: [] =>
+      { toFun := fun x => x.1
+        invFun := fun x => (x, 1)
+        left_inv := by
+          intro x
+          cases x with
+          | mk a b =>
+              have hb : (1 : Multiplicative (ZMod 1)) = b := (Subsingleton.elim b 1).symm
+              cases hb
+              rfl
+        right_inv := by
+          intro x
+          rfl
+        map_mul' := by
+          intro x y
+          change (x * y).1 = x.1 * y.1
+          rfl }
+  | n :: m :: ns =>
+      let eTail := listedZModProduct_mulEquiv_standardZModProduct (m :: ns)
+      { toFun := fun x => (x.1, eTail x.2)
+        invFun := fun x => (x.1, eTail.symm x.2)
+        left_inv := by
+          intro x
+          cases x with
+          | mk a b =>
+              exact Prod.ext rfl (eTail.left_inv b)
+        right_inv := by
+          intro x
+          cases x with
+          | mk a b =>
+              exact Prod.ext rfl (eTail.right_inv b)
+        map_mul' := by
+          intro x y
+          ext
+          · change (x * y).1 = x.1 * y.1
+            rfl
+          · exact eTail.map_mul x.2 y.2 }
+
 /-- Orders in the fixed-prime positive-exponent row, in the `Fintype`
 enumeration order. -/
 noncomputable def positiveExponentRowOrdersOfDecomposition {ι : Type*} [Fintype ι]
     (n : ι → ℕ) (p : ℕ) : List ℕ :=
   (Finset.univ : Finset {i : ι // 0 < primeMultiplicity p (n i)}).toList.map fun i =>
     p ^ primeMultiplicity p (n i.1)
+
+/-- An arbitrary finite product of cyclic prime-power factors is equivalent to
+the uniform listed product over the corresponding enumerated order list. -/
+theorem positiveExponentRow_mulEquiv_listedOrderList
+    {ι : Type*} [Fintype ι] (n : ι → ℕ) (p : ℕ) :
+    Nonempty (((i : {i : ι // 0 < primeMultiplicity p (n i)}) →
+      Multiplicative (ZMod (p ^ primeMultiplicity p (n i.1)))) ≃*
+        listedZModProduct (positiveExponentRowOrdersOfDecomposition n p)) := by
+  -- Remaining finite-product bridge: recursively peel the `Fintype`
+  -- enumeration and associate the resulting `Pi` product with the uniform
+  -- listed product.
+  sorry
 
 /-- An arbitrary finite product of cyclic prime-power factors is equivalent to
 this repo's recursive standard product over the corresponding enumerated order
@@ -899,10 +972,9 @@ theorem positiveExponentRow_mulEquiv_orderList
     Nonempty (((i : {i : ι // 0 < primeMultiplicity p (n i)}) →
       Multiplicative (ZMod (p ^ primeMultiplicity p (n i.1)))) ≃*
         standardZModProduct (positiveExponentRowOrdersOfDecomposition n p)) := by
-  -- Remaining finite-product bridge: recursively peel the `Fintype`
-  -- enumeration and associate the resulting `Pi` product with
-  -- `standardZModProduct`.
-  sorry
+  rcases positiveExponentRow_mulEquiv_listedOrderList n p with ⟨eListed⟩
+  exact ⟨eListed.trans
+    (listedZModProduct_mulEquiv_standardZModProduct (positiveExponentRowOrdersOfDecomposition n p))⟩
 
 /-- The fixed-prime positive-exponent row product is equivalent to the primary
 row product listed by exponent multiplicity. -/
