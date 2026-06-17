@@ -635,6 +635,31 @@ noncomputable def multiplicativeZModProdEquivPi
     Multiplicative (ZMod (∏ i, a i)) ≃* ((i : ι) → Multiplicative (ZMod (a i))) :=
   AddEquiv.toMultiplicative ((ZMod.prodEquivPi a coprime).toAddEquiv)
 
+/-- The `Multiplicative` type synonym distributes over additive products. -/
+def multiplicativeProdMulEquiv {A B : Type*} [Add A] [Add B] :
+    Multiplicative (A × B) ≃* Multiplicative A × Multiplicative B where
+  toFun x := (Multiplicative.ofAdd x.toAdd.1, Multiplicative.ofAdd x.toAdd.2)
+  invFun x := Multiplicative.ofAdd (x.1.toAdd, x.2.toAdd)
+  left_inv x := by
+    cases x
+    rfl
+  right_inv x := by
+    cases x with
+    | mk a b =>
+        cases a
+        cases b
+        rfl
+  map_mul' x y := by
+    cases x
+    cases y
+    rfl
+
+/-- Binary multiplicative CRT for coprime `ZMod` factors. -/
+noncomputable def multiplicativeZModMulEquivProd (m n : ℕ) (h : m.Coprime n) :
+    Multiplicative (ZMod (m * n)) ≃* Multiplicative (ZMod m) × Multiplicative (ZMod n) :=
+  (AddEquiv.toMultiplicative ((ZMod.chineseRemainder h).toAddEquiv)).trans
+    multiplicativeProdMulEquiv
+
 /-- Prime-power factors attached to distinct prime factors of `n` are pairwise
 coprime. -/
 theorem primaryPowerFactors_pairwise_coprime (n : ℕ) :
@@ -1066,6 +1091,57 @@ theorem standardZModProduct_mulEquiv_invariantFactorsOfPrimaryComponentsRaw
   simpa [invariantFactorsOfPrimaryComponents] using
     standardZModProduct_mulEquiv_filter_ne_one
       (invariantFactorsOfPrimaryComponentsRaw components)
+
+/-- Columnwise CRT for two equal-length uniform listed products. -/
+theorem listedZModProduct_prodMulEquiv_zipWith :
+    ∀ (xs ys : List ℕ), List.Forall₂ Nat.Coprime xs ys →
+      Nonempty (listedZModProduct xs × listedZModProduct ys ≃*
+        listedZModProduct (List.zipWith (fun m n => m * n) xs ys))
+  | [], [], _ => by
+      exact ⟨
+        { toFun := fun _ => 1
+          invFun := fun _ => (1, 1)
+          left_inv := by
+            intro x
+            cases x with
+            | mk a b =>
+                exact Prod.ext (Subsingleton.elim _ _) (Subsingleton.elim _ _)
+          right_inv := by
+            intro x
+            change (1 : Multiplicative (ZMod 1)) = x
+            exact Subsingleton.elim _ _
+          map_mul' := by
+            intro _ _
+            change (1 : Multiplicative (ZMod 1)) = 1 * 1
+            exact Subsingleton.elim _ _ }⟩
+  | [], _ :: _, h => by cases h
+  | _ :: _, [], h => by cases h
+  | x :: xs, y :: ys, h => by
+      cases h with
+      | cons hxy htail =>
+          rcases listedZModProduct_prodMulEquiv_zipWith xs ys htail with ⟨eTail⟩
+          let eHead := multiplicativeZModMulEquivProd x y hxy
+          exact ⟨
+            { toFun := fun z => (eHead.symm (z.1.1, z.2.1), eTail (z.1.2, z.2.2))
+              invFun := fun w =>
+                let headPair := eHead w.1
+                let tailPair := eTail.symm w.2
+                ((headPair.1, tailPair.1), (headPair.2, tailPair.2))
+              left_inv := by
+                intro z
+                rcases z with ⟨⟨zxh, zxt⟩, ⟨zyh, zyt⟩⟩
+                simp [eHead]
+              right_inv := by
+                intro w
+                rcases w with ⟨wh, wt⟩
+                simp [eHead]
+              map_mul' := by
+                intro z w
+                rcases z with ⟨⟨zxh, zxt⟩, ⟨zyh, zyt⟩⟩
+                rcases w with ⟨⟨wxh, wxt⟩, ⟨wyh, wyt⟩⟩
+                exact Prod.ext
+                  (eHead.symm.map_mul (zxh, zyh) (wxh, wyh))
+                  (eTail.map_mul (zxt, zyt) (wxt, wyt)) }⟩
 
 /-- Reindex a dependent `Pi` product of multiplicative structures along an index
 equivalence. -/
