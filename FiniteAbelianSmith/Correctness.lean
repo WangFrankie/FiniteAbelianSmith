@@ -1162,6 +1162,155 @@ theorem positiveExponentRowSubtypeUniv_perm_filteredExponents
       (P := fun i : ι => 0 < primeMultiplicity p (n i))).map fun i =>
         p ^ primeMultiplicity p (n i))
 
+/-- Members of `positiveIndices n` are exactly positive naturals at most `n`. -/
+theorem mem_positiveIndices_iff {k n : ℕ} :
+    k ∈ positiveIndices n ↔ 0 < k ∧ k ≤ n := by
+  unfold positiveIndices
+  constructor
+  · intro hk
+    rcases List.mem_map.1 hk with ⟨j, hj, rfl⟩
+    exact ⟨Nat.succ_pos j, Nat.succ_le_of_lt (by simpa using hj)⟩
+  · intro hk
+    rcases hk with ⟨hk0, hkn⟩
+    refine List.mem_map.2 ⟨k - 1, ?_, ?_⟩
+    · simpa using (show k - 1 ∈ List.range n from by
+        simp
+        omega)
+    · exact Nat.succ_pred_eq_of_pos hk0
+
+/-- `positiveIndices` has no duplicate entries. -/
+theorem positiveIndices_nodup (n : ℕ) : (positiveIndices n).Nodup := by
+  unfold positiveIndices
+  exact (List.nodup_range (n := n)).map_on (by
+    intro x _ y _ hxy
+    exact Nat.succ.inj hxy)
+
+/-- Natural-number lists permute with their duplicate-free count expansion. -/
+theorem dedup_flatMap_replicate_count_perm_nat (l : List ℕ) :
+    (l.dedup.flatMap fun a => List.replicate (List.count a l) a).Perm l := by
+  rw [List.perm_iff_count]
+  intro a
+  rw [List.count_flatMap]
+  have hsum := List.sum_map_count_dedup_filter_eq_countP (p := fun x : ℕ => x == a) l
+  rw [List.count_eq_countP, ← hsum]
+  clear hsum
+  induction l.dedup with
+  | nil => simp
+  | cons b bs ih =>
+      by_cases hba : b = a
+      · subst b
+        simp [List.countP_replicate, List.count_eq_countP, Function.comp_def]
+        simpa [List.count_eq_countP, List.countP_replicate, Function.comp_def] using ih
+      · simp [hba, List.countP_replicate, List.count_eq_countP, Function.comp_def]
+        simpa [List.count_eq_countP, List.countP_replicate, Function.comp_def] using ih
+
+/-- Removing keys whose fiber is empty does not change `flatMap`. -/
+theorem flatMap_eq_filter_flatMap_of_eq_nil {α β : Type*} (keys : List α)
+    (P : α → Prop) [DecidablePred P] (f : α → List β)
+    (hzero : ∀ a ∈ keys, ¬ P a → f a = []) :
+    keys.flatMap f = (keys.filter fun a => decide (P a)).flatMap f := by
+  induction keys with
+  | nil => rfl
+  | cons a keys ih =>
+      by_cases ha : P a
+      · simp [ha, ih (by
+          intro b hb hPb
+          exact hzero b (List.mem_cons_of_mem a hb) hPb)]
+      · simp [ha, hzero a (by simp) ha, ih (by
+          intro b hb hPb
+          exact hzero b (List.mem_cons_of_mem a hb) hPb)]
+
+/-- A duplicate-free complete key list expands a list by element counts. -/
+theorem keys_flatMap_replicate_count_perm (keys l : List ℕ) (hkeys : keys.Nodup)
+    (hcomplete : ∀ a, a ∈ l → a ∈ keys) :
+    (keys.flatMap fun a => List.replicate (List.count a l) a).Perm l := by
+  rw [flatMap_eq_filter_flatMap_of_eq_nil keys (fun a => a ∈ l)]
+  · have hfilter : (keys.filter fun a => decide (a ∈ l)).Perm l.dedup := by
+      rw [List.perm_ext_iff_of_nodup]
+      · intro a
+        rw [List.mem_filter, List.mem_dedup]
+        constructor
+        · intro h
+          exact of_decide_eq_true h.2
+        · intro ha
+          exact ⟨hcomplete a ha, by simp [ha]⟩
+      · exact hkeys.filter _
+      · exact List.nodup_dedup l
+    exact (hfilter.flatMap_right fun a => List.replicate (List.count a l) a).trans
+      (dedup_flatMap_replicate_count_perm_nat l)
+  · intro a _ ha
+    rw [List.count_eq_zero_of_not_mem ha]
+    rfl
+
+/-- Positive bounded exponents can be regrouped by exact exponent. -/
+theorem filteredPositive_perm_groupedByValue (bound : ℕ) (exps : List ℕ)
+    (hbound : ∀ e ∈ exps, e ≤ bound) :
+    (exps.filter fun e => decide (0 < e)).Perm
+      ((positiveIndices bound).flatMap fun k => List.replicate (exponentCountEq exps k) k) := by
+  let positives := exps.filter fun e => decide (0 < e)
+  have hcomplete : ∀ a, a ∈ positives → a ∈ positiveIndices bound := by
+    intro a ha
+    have ha' := ha
+    unfold positives at ha'
+    rw [List.mem_filter] at ha'
+    exact mem_positiveIndices_iff.2 ⟨of_decide_eq_true ha'.2, hbound a ha'.1⟩
+  have hkeys := keys_flatMap_replicate_count_perm (positiveIndices bound) positives
+    (positiveIndices_nodup bound) hcomplete
+  have hcount : ∀ k ∈ positiveIndices bound, List.count k positives = exponentCountEq exps k := by
+    intro k hk
+    have hkpos : 0 < k := (mem_positiveIndices_iff.1 hk).1
+    have hfilterLen :
+        (List.filter (fun a => a == k && decide (0 < a)) exps).length =
+          (List.filter (fun e => decide (e = k)) exps).length := by
+      congr 1
+      apply List.filter_congr
+      intro a _
+      by_cases hak : a = k
+      · subst a
+        simp [hkpos]
+      · simp [hak]
+    simpa [positives, exponentCountEq, List.count_eq_countP, List.countP_eq_length_filter]
+      using hfilterLen
+  have hflat :
+      ((positiveIndices bound).flatMap fun k => List.replicate (List.count k positives) k) =
+        ((positiveIndices bound).flatMap fun k =>
+          List.replicate (exponentCountEq exps k) k) := by
+    apply List.flatMap_congr
+    intro k hk
+    rw [hcount k hk]
+  rw [← hflat]
+  exact hkeys.symm
+
+/-- Local exponents divide the global product exponent. -/
+theorem primaryExponent_le_primeMultiplicity_product
+    {ι : Type*} [Fintype ι] (n : ι → ℕ) (hn : ∀ i, n i ≠ 0)
+    {N : ℕ} (hN : N = ∏ i, n i) (p : ℕ) (i : ι) :
+    primeMultiplicity p (n i) ≤ primeMultiplicity p N := by
+  have hNne : N ≠ 0 := by
+    rw [hN]
+    exact Finset.prod_ne_zero_iff.mpr (by
+      intro j _
+      exact hn j)
+  have hdvd : n i ∣ N := by
+    rw [hN]
+    exact Finset.dvd_prod_of_mem (fun j => n j) (Finset.mem_univ i)
+  have hfac : (n i).factorization ≤ N.factorization :=
+    (Nat.factorization_le_iff_dvd (hn i) hNne).mpr hdvd
+  unfold primeMultiplicity
+  rw [Nat.primeFactorsList_count_eq, Nat.primeFactorsList_count_eq]
+  exact hfac p
+
+/-- Primary exponents from a decomposition are bounded by the corresponding global exponent. -/
+theorem primaryExponentsOfDecomposition_le_primeMultiplicity_product
+    {ι : Type*} [Fintype ι] [DecidableEq ι] (n : ι → ℕ) (hn : ∀ i, n i ≠ 0)
+    {N : ℕ} (hN : N = ∏ i, n i) (p : ℕ) :
+    ∀ e ∈ primaryExponentsOfDecomposition n p, e ≤ primeMultiplicity p N := by
+  intro e he
+  unfold primaryExponentsOfDecomposition at he
+  rw [List.mem_map] at he
+  rcases he with ⟨i, _, rfl⟩
+  exact primaryExponent_le_primeMultiplicity_product n hn hN p i
+
 /-- Filtering positive local exponents and mapping to prime powers is
 permutation-equivalent to the primary row grouped by exact exponent
 multiplicity. -/
@@ -1170,8 +1319,11 @@ theorem filteredPrimaryExponentPowers_perm_primaryComponentRow
     {N : ℕ} (hN : N = ∏ i, n i) (p : {p // p ∈ distinctPrimeFactors N}) :
     ((((primaryExponentsOfDecomposition n p.1).filter fun e => decide (0 < e)).map fun e =>
       p.1 ^ e)).Perm (primaryComponentRowOfDecomposition n N p.1) := by
-  -- Remaining exact-exponent grouping bridge.
-  sorry
+  have hgroup := filteredPositive_perm_groupedByValue (primeMultiplicity p.1 N)
+    (primaryExponentsOfDecomposition n p.1)
+    (primaryExponentsOfDecomposition_le_primeMultiplicity_product n hn hN p.1)
+  simpa [primaryComponentRowOfDecomposition, List.map_flatMap] using
+    (hgroup.map fun e => p.1 ^ e)
 
 /-- The fixed-prime positive-exponent row order list is a permutation of the
 primary row listed by exponent multiplicity. -/
