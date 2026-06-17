@@ -945,6 +945,56 @@ noncomputable def listedZModProduct_mulEquiv_standardZModProduct :
             rfl
           · exact eTail.map_mul x.2 y.2 }
 
+/-- The uniform listed product is invariant under list permutation. -/
+theorem listedZModProduct_mulEquiv_of_perm {ns ms : List ℕ}
+    (h : ns.Perm ms) : Nonempty (listedZModProduct ns ≃* listedZModProduct ms) := by
+  induction h with
+  | nil => exact ⟨MulEquiv.refl _⟩
+  | cons n h ih =>
+      rcases ih with ⟨eTail⟩
+      refine ⟨?_⟩
+      exact
+        { toFun := fun x => (x.1, eTail x.2)
+          invFun := fun x => (x.1, eTail.symm x.2)
+          left_inv := by
+            intro x
+            cases x with
+            | mk a b => exact Prod.ext rfl (eTail.left_inv b)
+          right_inv := by
+            intro x
+            cases x with
+            | mk a b => exact Prod.ext rfl (eTail.right_inv b)
+          map_mul' := by
+            intro x y
+            ext
+            · change (x * y).1 = x.1 * y.1
+              rfl
+            · exact eTail.map_mul x.2 y.2 }
+  | swap a b ns =>
+      refine ⟨?_⟩
+      exact
+        { toFun := fun x => (x.2.1, (x.1, x.2.2))
+          invFun := fun x => (x.2.1, (x.1, x.2.2))
+          left_inv := by
+            intro x
+            cases x with
+            | mk x1 x2 =>
+                cases x2 with
+                | mk x21 x22 => rfl
+          right_inv := by
+            intro x
+            cases x with
+            | mk x1 x2 =>
+                cases x2 with
+                | mk x21 x22 => rfl
+          map_mul' := by
+            intro x y
+            ext <;> rfl }
+  | trans h1 h2 ih1 ih2 =>
+      rcases ih1 with ⟨e1⟩
+      rcases ih2 with ⟨e2⟩
+      exact ⟨e1.trans e2⟩
+
 /-- Reindex a dependent `Pi` product of multiplicative structures along an index
 equivalence. -/
 noncomputable def piMulEquivCongrLeft {α β : Type*} (A : β → Type*) [∀ b, Mul (A b)]
@@ -1035,6 +1085,17 @@ theorem positiveExponentRow_mulEquiv_orderList
   exact ⟨eListed.trans
     (listedZModProduct_mulEquiv_standardZModProduct (positiveExponentRowOrdersOfDecomposition n p))⟩
 
+/-- The fixed-prime positive-exponent row order list is a permutation of the
+primary row listed by exponent multiplicity. -/
+theorem positiveExponentRowOrders_perm_primaryComponentRow
+    {ι : Type*} [Fintype ι] [DecidableEq ι] (n : ι → ℕ) (hn : ∀ i, n i ≠ 0)
+    {N : ℕ} (hN : N = ∏ i, n i) (p : {p // p ∈ distinctPrimeFactors N}) :
+    (positiveExponentRowOrdersOfDecomposition n p.1).Perm
+      (primaryComponentRowOfDecomposition n N p.1) := by
+  -- Remaining pure list-normalization bridge: both lists contain exactly the
+  -- positive local `p`-power orders, counted by exponent multiplicity.
+  sorry
+
 /-- The fixed-prime positive-exponent row product is equivalent to the primary
 row product listed by exponent multiplicity. -/
 theorem positiveExponentRowOrderList_mulEquiv_primaryComponentRow
@@ -1042,10 +1103,14 @@ theorem positiveExponentRowOrderList_mulEquiv_primaryComponentRow
     {N : ℕ} (hN : N = ∏ i, n i) (p : {p // p ∈ distinctPrimeFactors N}) :
     Nonempty (standardZModProduct (positiveExponentRowOrdersOfDecomposition n p.1) ≃*
       standardZModProduct (primaryComponentRowOfDecomposition n N p.1)) := by
-  -- Remaining row-order bridge: the `Fintype` enumeration of positive local
-  -- exponents is a permutation of the explicit `positiveIndices`/`List.replicate`
-  -- row, so the corresponding recursive standard products are equivalent.
-  sorry
+  rcases listedZModProduct_mulEquiv_of_perm
+      (positiveExponentRowOrders_perm_primaryComponentRow n hn hN p) with
+    ⟨eListed⟩
+  exact ⟨(listedZModProduct_mulEquiv_standardZModProduct
+      (positiveExponentRowOrdersOfDecomposition n p.1)).symm.trans
+    (eListed.trans
+      (listedZModProduct_mulEquiv_standardZModProduct
+        (primaryComponentRowOfDecomposition n N p.1)))⟩
 
 /-- Rowwise normalization for one fixed global prime. -/
 theorem positiveExponentRow_mulEquiv_primaryComponentRow
