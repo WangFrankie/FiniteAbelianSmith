@@ -945,11 +945,67 @@ noncomputable def listedZModProduct_mulEquiv_standardZModProduct :
             rfl
           · exact eTail.map_mul x.2 y.2 }
 
+/-- Reindex a dependent `Pi` product of multiplicative structures along an index
+equivalence. -/
+noncomputable def piMulEquivCongrLeft {α β : Type*} (A : β → Type*) [∀ b, Mul (A b)]
+    (e : α ≃ β) :
+    ((a : α) → A (e a)) ≃* ((b : β) → A b) where
+  toEquiv := Equiv.piCongrLeft A e
+  map_mul' f g := by
+    funext b
+    rcases e.surjective b with ⟨a, rfl⟩
+    simp [Equiv.piCongrLeft_apply_apply]
+
+/-- A `Fin n`-indexed product of cyclic factors as the corresponding uniform
+listed product. -/
+noncomputable def finPiMulEquivListedZModProduct :
+    (n : ℕ) → (orders : Fin n → ℕ) →
+      ((i : Fin n) → Multiplicative (ZMod (orders i))) ≃*
+        listedZModProduct (List.ofFn orders)
+  | 0, orders => by
+      rw [List.ofFn_zero]
+      refine
+        { toFun := fun _ => 1
+          invFun := fun _ i => Fin.elim0 i
+          left_inv := ?_
+          right_inv := ?_
+          map_mul' := ?_ }
+      · intro f
+        funext i
+        exact Fin.elim0 i
+      · intro x
+        exact Subsingleton.elim _ _
+      · intro f g
+        rfl
+  | n + 1, orders => by
+      rw [List.ofFn_succ]
+      let eTail := finPiMulEquivListedZModProduct n (fun i => orders i.succ)
+      refine
+        { toFun := fun f => (f 0, eTail fun i => f i.succ)
+          invFun := fun x i => Fin.cases x.1 (fun j => eTail.symm x.2 j) i
+          left_inv := ?_
+          right_inv := ?_
+          map_mul' := ?_ }
+      · intro f
+        funext i
+        cases i using Fin.cases
+        · rfl
+        · exact congrFun (eTail.left_inv (fun i => f i.succ)) _
+      · intro x
+        cases x with
+        | mk a b =>
+            exact Prod.ext rfl (eTail.right_inv b)
+      · intro f g
+        ext
+        · rfl
+        · exact eTail.map_mul (fun i => f i.succ) (fun i => g i.succ)
+
 /-- Orders in the fixed-prime positive-exponent row, in the `Fintype`
 enumeration order. -/
 noncomputable def positiveExponentRowOrdersOfDecomposition {ι : Type*} [Fintype ι]
     (n : ι → ℕ) (p : ℕ) : List ℕ :=
-  (Finset.univ : Finset {i : ι // 0 < primeMultiplicity p (n i)}).toList.map fun i =>
+  List.ofFn fun j : Fin (Nat.card {i : ι // 0 < primeMultiplicity p (n i)}) =>
+    let i := (Finite.equivFin {i : ι // 0 < primeMultiplicity p (n i)}).symm j
     p ^ primeMultiplicity p (n i.1)
 
 /-- An arbitrary finite product of cyclic prime-power factors is equivalent to
@@ -959,10 +1015,13 @@ theorem positiveExponentRow_mulEquiv_listedOrderList
     Nonempty (((i : {i : ι // 0 < primeMultiplicity p (n i)}) →
       Multiplicative (ZMod (p ^ primeMultiplicity p (n i.1)))) ≃*
         listedZModProduct (positiveExponentRowOrdersOfDecomposition n p)) := by
-  -- Remaining finite-product bridge: recursively peel the `Fintype`
-  -- enumeration and associate the resulting `Pi` product with the uniform
-  -- listed product.
-  sorry
+  let α := {i : ι // 0 < primeMultiplicity p (n i)}
+  let eIndex : Fin (Nat.card α) ≃ α := (Finite.equivFin α).symm
+  let A : α → Type := fun i => Multiplicative (ZMod (p ^ primeMultiplicity p (n i.1)))
+  let orders : Fin (Nat.card α) → ℕ := fun j => p ^ primeMultiplicity p (n (eIndex j).1)
+  let eReindex : ((i : α) → A i) ≃* ((j : Fin (Nat.card α)) → A (eIndex j)) :=
+    (piMulEquivCongrLeft A eIndex).symm
+  exact ⟨eReindex.trans (finPiMulEquivListedZModProduct (Nat.card α) orders)⟩
 
 /-- An arbitrary finite product of cyclic prime-power factors is equivalent to
 this repo's recursive standard product over the corresponding enumerated order
