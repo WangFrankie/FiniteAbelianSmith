@@ -5,6 +5,7 @@ Authors: Frankie Wang
 -/
 
 import FiniteAbelianSmith.InvariantFactors
+import Mathlib.Data.Fintype.OfMap
 
 /-!
 # Correctness Boundaries for the Table Classifier
@@ -63,6 +64,18 @@ def invariantFactors {G : Type*} [One G] [Mul G] [DecidableEq G]
 def standardIsoType {G : Type*} [One G] [Mul G] [DecidableEq G]
     (table : ValidMulTable G) : StandardGroupIsoType :=
   standardIsoTypeOfMulTable table.elems table.tableOne table.tableMul
+
+/-- The exhaustive element list of a valid table gives a `Fintype` instance. -/
+@[reducible]
+noncomputable def fintype {G : Type*} [One G] [Mul G] [DecidableEq G]
+    (table : ValidMulTable G) : Fintype G :=
+  Fintype.ofList table.elems table.elems_complete
+
+/-- The exhaustive element list of a valid table makes the source type finite. -/
+theorem finite {G : Type*} [One G] [Mul G] [DecidableEq G]
+    (table : ValidMulTable G) : Finite G := by
+  letI : Fintype G := table.fintype
+  infer_instance
 
 end ValidMulTable
 
@@ -525,6 +538,19 @@ noncomputable def certifiedMulEquivOfTableOfSearch
   Classical.choice
     (invariantFactorsOfMulTable_correct_of_certifiedSearch table hsearch).nonempty_mulEquiv
 
+/-- If the computed invariant factors are known to realize the ambient group,
+then the table classifier is correct.
+
+This lemma isolates the remaining hard part of `invariantFactorsOfMulTable_correct`:
+constructing the equivalence to the standard product attached to the killed-count
+output. -/
+theorem invariantFactorsOfMulTable_correct_of_equiv
+    {G : Type*} [CommGroup G] [DecidableEq G] (table : ValidMulTable G)
+    (hEquiv : Nonempty (G ≃* standardZModProduct table.invariantFactors)) :
+    IsInvariantFactorClassification G table.invariantFactors :=
+  ⟨invariantFactorsOfMulTable_isInvariantFactorList table.elems table.tableOne table.tableMul,
+    hEquiv⟩
+
 /-- **Correctness of the killed-count invariant-factor classifier.**
 
 For a valid finite abelian multiplication table, the list returned by
@@ -537,10 +563,15 @@ project. -/
 theorem invariantFactorsOfMulTable_correct {G : Type*} [CommGroup G] [DecidableEq G]
     (table : ValidMulTable G) :
     IsInvariantFactorClassification G table.invariantFactors := by
-  refine ⟨?_, ?_⟩
-  · exact invariantFactorsOfMulTable_isInvariantFactorList table.elems table.tableOne
-      table.tableMul
-  · sorry
+  apply invariantFactorsOfMulTable_correct_of_equiv
+  letI : Fintype G := table.fintype
+  haveI : Finite G := table.finite
+  rcases CommGroup.equiv_prod_multiplicative_zmod_of_finite G with
+    ⟨_ι, _hι, _n, _hn, _hstructure⟩
+  -- Remaining mathematical step: prove that the killed-count output agrees with
+  -- the invariant-factor decomposition supplied by the finite abelian group
+  -- structure theorem, then transport that decomposition to `standardZModProduct`.
+  sorry
 
 /-- Extract the certified multiplicative equivalence supplied by
 `invariantFactorsOfMulTable_correct`. -/
