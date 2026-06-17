@@ -1058,6 +1058,68 @@ noncomputable def positiveExponentRowOrdersOfDecomposition {ι : Type*} [Fintype
     let i := (Finite.equivFin {i : ι // 0 < primeMultiplicity p (n i)}).symm j
     p ^ primeMultiplicity p (n i.1)
 
+/-- The canonical finite equivalence enumeration is permutation-equivalent to
+`Finset.univ.toList`. -/
+theorem ofFn_finiteEquivFin_symm_perm_univ_toList (α : Type*) [Fintype α] :
+    (List.ofFn fun j : Fin (Nat.card α) => (Finite.equivFin α).symm j).Perm
+      (Finset.univ : Finset α).toList := by
+  classical
+  rw [List.perm_ext_iff_of_nodup]
+  · intro a
+    rw [List.mem_ofFn, Finset.mem_toList]
+    constructor
+    · intro _
+      exact Finset.mem_univ a
+    · intro _
+      exact ⟨Finite.equivFin α a, by simp⟩
+  · exact List.nodup_ofFn_ofInjective (Finite.equivFin α).symm.injective
+  · exact Finset.nodup_toList (Finset.univ : Finset α)
+
+/-- The canonical row-order list is permutation-equivalent to the subtype-univ
+row list. -/
+theorem positiveExponentRowOrders_perm_subtypeUniv
+    {ι : Type*} [Fintype ι] (n : ι → ℕ) (p : ℕ) :
+    (positiveExponentRowOrdersOfDecomposition n p).Perm
+      ((Finset.univ : Finset {i : ι // 0 < primeMultiplicity p (n i)}).toList.map fun i =>
+        p ^ primeMultiplicity p (n i.1)) := by
+  unfold positiveExponentRowOrdersOfDecomposition
+  simpa [List.map_ofFn, Function.comp] using
+    ((ofFn_finiteEquivFin_symm_perm_univ_toList
+      {i : ι // 0 < primeMultiplicity p (n i)}).map fun i =>
+        p ^ primeMultiplicity p (n i.1))
+
+/-- Move a `map` past a `filter` when the predicate is applied after another
+map. -/
+theorem map_filter_map_eq_filter_map_map {α β γ : Type*} (l : List α)
+    (f : α → β) (g : β → γ) (p : β → Bool) :
+    (l.filter (fun a => p (f a))).map (fun a => g (f a)) =
+      ((l.map f).filter p).map g := by
+  induction l with
+  | nil => rfl
+  | cons a l ih =>
+      by_cases h : p (f a) = true
+      · simp [h, ih]
+      · simp [h, ih]
+
+/-- The list of values of a subtype-univ finset permutes the filtered base-univ
+list. -/
+theorem subtypeUniv_toList_map_val_perm_filter_univ
+    {α : Type*} [Fintype α] {P : α → Prop} [DecidablePred P] :
+    ((Finset.univ : Finset {a : α // P a}).toList.map fun a => a.1).Perm
+      ((Finset.univ : Finset α).toList.filter fun a => decide (P a)) := by
+  rw [List.perm_ext_iff_of_nodup]
+  · intro a
+    rw [List.mem_map, List.mem_filter, Finset.mem_toList]
+    constructor
+    · intro h
+      rcases h with ⟨x, _, rfl⟩
+      exact ⟨Finset.mem_univ x.1, by simpa using x.2⟩
+    · intro h
+      exact ⟨⟨a, of_decide_eq_true h.2⟩, by simp, rfl⟩
+  · exact (Finset.nodup_toList (Finset.univ : Finset {a : α // P a})).map
+      Subtype.val_injective
+  · exact List.Nodup.filter _ (Finset.nodup_toList (Finset.univ : Finset α))
+
 /-- An arbitrary finite product of cyclic prime-power factors is equivalent to
 the uniform listed product over the corresponding enumerated order list. -/
 theorem positiveExponentRow_mulEquiv_listedOrderList
@@ -1085,6 +1147,32 @@ theorem positiveExponentRow_mulEquiv_orderList
   exact ⟨eListed.trans
     (listedZModProduct_mulEquiv_standardZModProduct (positiveExponentRowOrdersOfDecomposition n p))⟩
 
+/-- The subtype-univ positive-exponent row is permutation-equivalent to filtering
+the decomposition exponent list and mapping exponents to prime powers. -/
+theorem positiveExponentRowSubtypeUniv_perm_filteredExponents
+    {ι : Type*} [Fintype ι] [DecidableEq ι] (n : ι → ℕ) (p : ℕ) :
+    (((Finset.univ : Finset {i : ι // 0 < primeMultiplicity p (n i)}).toList.map fun i =>
+        p ^ primeMultiplicity p (n i.1))).Perm
+      ((((primaryExponentsOfDecomposition n p).filter fun e => decide (0 < e)).map fun e =>
+        p ^ e)) := by
+  unfold primaryExponentsOfDecomposition
+  rw [← map_filter_map_eq_filter_map_map]
+  simpa [List.map_map, Function.comp] using
+    ((subtypeUniv_toList_map_val_perm_filter_univ
+      (P := fun i : ι => 0 < primeMultiplicity p (n i))).map fun i =>
+        p ^ primeMultiplicity p (n i))
+
+/-- Filtering positive local exponents and mapping to prime powers is
+permutation-equivalent to the primary row grouped by exact exponent
+multiplicity. -/
+theorem filteredPrimaryExponentPowers_perm_primaryComponentRow
+    {ι : Type*} [Fintype ι] [DecidableEq ι] (n : ι → ℕ) (hn : ∀ i, n i ≠ 0)
+    {N : ℕ} (hN : N = ∏ i, n i) (p : {p // p ∈ distinctPrimeFactors N}) :
+    ((((primaryExponentsOfDecomposition n p.1).filter fun e => decide (0 < e)).map fun e =>
+      p.1 ^ e)).Perm (primaryComponentRowOfDecomposition n N p.1) := by
+  -- Remaining exact-exponent grouping bridge.
+  sorry
+
 /-- The fixed-prime positive-exponent row order list is a permutation of the
 primary row listed by exponent multiplicity. -/
 theorem positiveExponentRowOrders_perm_primaryComponentRow
@@ -1092,9 +1180,9 @@ theorem positiveExponentRowOrders_perm_primaryComponentRow
     {N : ℕ} (hN : N = ∏ i, n i) (p : {p // p ∈ distinctPrimeFactors N}) :
     (positiveExponentRowOrdersOfDecomposition n p.1).Perm
       (primaryComponentRowOfDecomposition n N p.1) := by
-  -- Remaining pure list-normalization bridge: both lists contain exactly the
-  -- positive local `p`-power orders, counted by exponent multiplicity.
-  sorry
+  exact (positiveExponentRowOrders_perm_subtypeUniv n p.1).trans
+    ((positiveExponentRowSubtypeUniv_perm_filteredExponents n p.1).trans
+      (filteredPrimaryExponentPowers_perm_primaryComponentRow n hn hN p))
 
 /-- The fixed-prime positive-exponent row product is equivalent to the primary
 row product listed by exponent multiplicity. -/
