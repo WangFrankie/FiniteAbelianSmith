@@ -995,6 +995,78 @@ theorem listedZModProduct_mulEquiv_of_perm {ns ms : List ℕ}
       rcases ih2 with ⟨e2⟩
       exact ⟨e1.trans e2⟩
 
+/-- Removing `1` factors from a uniform listed product does not change the group. -/
+theorem listedZModProduct_mulEquiv_filter_ne_one (ns : List ℕ) :
+    Nonempty (listedZModProduct ns ≃*
+      listedZModProduct (ns.filter fun n => decide (n ≠ 1))) := by
+  induction ns with
+  | nil => exact ⟨MulEquiv.refl _⟩
+  | cons n ns ih =>
+      by_cases hn : n = 1
+      · subst n
+        have hfilter : List.filter (fun m => decide (m ≠ 1)) (1 :: ns) =
+            List.filter (fun m => decide (m ≠ 1)) ns := by
+          simp
+        rw [hfilter]
+        rcases ih with ⟨eTail⟩
+        exact ⟨
+          { toFun := fun x => eTail x.2
+            invFun := fun y => (1, eTail.symm y)
+            left_inv := by
+              intro x
+              cases x with
+              | mk a b =>
+                  have ha : (1 : Multiplicative (ZMod 1)) = a :=
+                    (Subsingleton.elim a 1).symm
+                  cases ha
+                  exact Prod.ext rfl (eTail.left_inv b)
+            right_inv := by
+              intro y
+              exact eTail.right_inv y
+            map_mul' := by
+              intro x y
+              exact eTail.map_mul x.2 y.2 }⟩
+      · have hfilter : List.filter (fun m => decide (m ≠ 1)) (n :: ns) =
+            n :: List.filter (fun m => decide (m ≠ 1)) ns := by
+          simp [hn]
+        rw [hfilter]
+        rcases ih with ⟨eTail⟩
+        exact ⟨
+          { toFun := fun x => (x.1, eTail x.2)
+            invFun := fun y => (y.1, eTail.symm y.2)
+            left_inv := by
+              intro x
+              cases x with
+              | mk a b => exact Prod.ext rfl (eTail.left_inv b)
+            right_inv := by
+              intro y
+              cases y with
+              | mk a b => exact Prod.ext rfl (eTail.right_inv b)
+            map_mul' := by
+              intro x y
+              ext
+              · rfl
+              · exact eTail.map_mul x.2 y.2 }⟩
+
+/-- Removing `1` factors from a standard product does not change the group. -/
+theorem standardZModProduct_mulEquiv_filter_ne_one (ns : List ℕ) :
+    Nonempty (standardZModProduct ns ≃*
+      standardZModProduct (ns.filter fun n => decide (n ≠ 1))) := by
+  rcases listedZModProduct_mulEquiv_filter_ne_one ns with ⟨eListed⟩
+  exact ⟨(listedZModProduct_mulEquiv_standardZModProduct ns).symm.trans
+    (eListed.trans
+      (listedZModProduct_mulEquiv_standardZModProduct
+        (ns.filter fun n => decide (n ≠ 1))))⟩
+
+/-- Removing the raw combiner's padding `1`s does not change the standard product. -/
+theorem standardZModProduct_mulEquiv_invariantFactorsOfPrimaryComponentsRaw
+    (components : List (List ℕ)) :
+    Nonempty (standardZModProduct (invariantFactorsOfPrimaryComponentsRaw components) ≃*
+      standardZModProduct (invariantFactorsOfPrimaryComponents components)) := by
+  simpa [invariantFactorsOfPrimaryComponents] using
+    standardZModProduct_mulEquiv_filter_ne_one
+      (invariantFactorsOfPrimaryComponentsRaw components)
+
 /-- Reindex a dependent `Pi` product of multiplicative structures along an index
 equivalence. -/
 noncomputable def piMulEquivCongrLeft {α β : Type*} (A : β → Type*) [∀ b, Mul (A b)]
@@ -1378,6 +1450,20 @@ theorem positiveExponentRows_mulEquiv_primaryComponentRows
   let e := fun p => Classical.choice (positiveExponentRow_mulEquiv_primaryComponentRow n hn hN p)
   exact ⟨MulEquiv.piCongrRight e⟩
 
+/-- Combine standard primary-component rows into the raw columnwise product
+before deleting padding `1`s. -/
+theorem primaryComponentRows_mulEquiv_standardZModProduct_decompositionPrimaryComponentsRaw
+    {ι : Type*} [Fintype ι] [DecidableEq ι] (n : ι → ℕ) (hn : ∀ i, n i ≠ 0)
+    {N : ℕ}
+    (hN : N = ∏ i, n i) :
+    Nonempty (((p : {p // p ∈ distinctPrimeFactors N}) →
+      standardZModProduct (primaryComponentRowOfDecomposition n N p.1)) ≃*
+        standardZModProduct
+          (invariantFactorsOfPrimaryComponentsRaw (primaryComponentRowsOfDecomposition n N))) := by
+  -- Remaining raw columnwise normalization: align each primary row by left
+  -- padding and combine columns via CRT across pairwise-coprime prime powers.
+  sorry
+
 /-- Combine standard primary-component rows into the columnwise invariant-factor
 standard product. -/
 theorem primaryComponentRows_mulEquiv_standardZModProduct_decompositionPrimaryComponents
@@ -1388,10 +1474,13 @@ theorem primaryComponentRows_mulEquiv_standardZModProduct_decompositionPrimaryCo
       standardZModProduct (primaryComponentRowOfDecomposition n N p.1)) ≃*
         standardZModProduct
           (invariantFactorsOfPrimaryComponents (primaryComponentRowsOfDecomposition n N))) := by
-  -- Remaining columnwise normalization: combine the per-prime primary rows into
-  -- invariant factors using CRT across pairwise-coprime prime powers and the
-  -- repo's recursive `standardZModProduct`.
-  sorry
+  rcases primaryComponentRows_mulEquiv_standardZModProduct_decompositionPrimaryComponentsRaw
+      n hn hN with
+    ⟨eRaw⟩
+  rcases standardZModProduct_mulEquiv_invariantFactorsOfPrimaryComponentsRaw
+      (primaryComponentRowsOfDecomposition n N) with
+    ⟨eFilter⟩
+  exact ⟨eRaw.trans eFilter⟩
 
 /-- The remaining positive-exponent row regrouping step.  Its source is already
 indexed by global prime and by precisely those cyclic factors with nonzero
