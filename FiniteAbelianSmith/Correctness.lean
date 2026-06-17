@@ -29,6 +29,23 @@ Smith/invariant-factor decomposition for every valid finite abelian table.
 
 namespace FiniteAbelianSmith
 
+/-- Filtering a duplicate-free exhaustive list computes the cardinality of the
+corresponding subtype. -/
+theorem length_filter_eq_card_subtype_of_complete_nodup {α : Type*}
+    [Fintype α] (xs : List α) (hcomplete : ∀ x : α, x ∈ xs) (hnodup : xs.Nodup)
+    (p : α → Prop) [DecidablePred p] :
+    (xs.filter fun x => decide (p x)).length = Fintype.card {x : α // p x} := by
+  classical
+  have hnodup_filter : (xs.filter fun x => decide (p x)).Nodup := hnodup.filter _
+  have hlen : (xs.filter fun x => decide (p x)).toFinset.card =
+      (xs.filter fun x => decide (p x)).length :=
+    List.toFinset_card_of_nodup hnodup_filter
+  have hfinset : (xs.filter fun x => decide (p x)).toFinset =
+      Finset.filter p Finset.univ := by
+    ext x
+    simp [List.toFinset_filter, hcomplete x]
+  rw [← hlen, Fintype.card_subtype p, hfinset]
+
 
 /-- A finite multiplication table faithful to an ambient multiplicative type.
 
@@ -76,6 +93,12 @@ theorem finite {G : Type*} [One G] [Mul G] [DecidableEq G]
     (table : ValidMulTable G) : Finite G := by
   letI : Fintype G := table.fintype
   infer_instance
+
+/-- The number of elements killed by `n`, using the table's exhaustive finite instance. -/
+noncomputable def killedCard {G : Type*} [Monoid G] [DecidableEq G]
+    (table : ValidMulTable G) (n : ℕ) : ℕ :=
+  letI : Fintype G := table.fintype
+  Fintype.card {x : G // x ^ n = 1}
 
 end ValidMulTable
 
@@ -512,6 +535,42 @@ theorem factors_eq_invariantFactorsOfMulTable_of_certifiedInvariantFactorClassif
             (factors_eq_invariantFactorsOfMulTable_of_tableCertifiedStandardIsoSearchResult?_eq_some
               hsearch)
 
+/-- On a valid table, the executable killed-by-`p ^ k` count is the cardinality
+of the ambient killed subgroup predicate. -/
+theorem tableKilledByPrimePowerCount_eq_card_killed
+    {G : Type*} [CommGroup G] [DecidableEq G] (table : ValidMulTable G) (p k : ℕ) :
+    tableKilledByPrimePowerCount table.elems table.tableOne table.tableMul p k =
+      table.killedCard (p ^ k) := by
+  letI : Fintype G := table.fintype
+  have hpred :
+      (fun x : G => decide (tablePow table.tableMul table.tableOne x (p ^ k) = table.tableOne)) =
+        (fun x : G => decide (x ^ (p ^ k) = 1)) := by
+    funext x
+    rw [tablePow_eq_pow_of_table table.tableOne_eq_one table.tableMul_eq_mul x (p ^ k),
+      table.tableOne_eq_one]
+  rw [tableKilledByPrimePowerCount, hpred]
+  unfold ValidMulTable.killedCard
+  exact length_filter_eq_card_subtype_of_complete_nodup table.elems table.elems_complete
+    table.elems_nodup (fun x : G => x ^ (p ^ k) = 1)
+
+/-- On a valid table, the killed-count logarithm is the prime multiplicity of the
+ambient killed predicate cardinality. -/
+theorem tableKilledPrimeLog_eq_primeMultiplicity_card_killed
+    {G : Type*} [CommGroup G] [DecidableEq G] (table : ValidMulTable G) (p k : ℕ) :
+    tableKilledPrimeLog table.elems table.tableOne table.tableMul p k =
+      primeMultiplicity p (table.killedCard (p ^ k)) := by
+  rw [tableKilledPrimeLog, tableKilledByPrimePowerCount_eq_card_killed]
+
+/-- On a valid table, `tablePrimaryRankAtLeast` is the finite difference of the
+prime multiplicities of ambient killed-predicate cardinalities. -/
+theorem tablePrimaryRankAtLeast_eq_primeMultiplicity_card_killed_sub
+    {G : Type*} [CommGroup G] [DecidableEq G] (table : ValidMulTable G) (p k : ℕ) :
+    tablePrimaryRankAtLeast table.elems table.tableOne table.tableMul p k =
+      primeMultiplicity p (table.killedCard (p ^ k)) -
+        primeMultiplicity p (table.killedCard (p ^ (k - 1))) := by
+  rw [tablePrimaryRankAtLeast]
+  rw [tableKilledPrimeLog_eq_primeMultiplicity_card_killed]
+  rw [tableKilledPrimeLog_eq_primeMultiplicity_card_killed]
 
 /-- A valid table whose certificate-aware search succeeds is classified by the
 computed invariant factors. -/

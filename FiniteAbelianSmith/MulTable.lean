@@ -53,6 +53,16 @@ def tablePow {α : Type*} (mul : α → α → α) (one x : α) : ℕ → α
   | 0 => one
   | n + 1 => mul (tablePow mul one x n) x
 
+/-- If an explicit table multiplication and identity agree with a monoid's
+ambient operations, then table powers agree with ordinary powers. -/
+theorem tablePow_eq_pow_of_table {G : Type*} [Monoid G]
+    {tableOne : G} {tableMul : G → G → G}
+    (hone : tableOne = 1) (hmul : ∀ x y, tableMul x y = x * y) (x : G) :
+    ∀ n : ℕ, tablePow tableMul tableOne x n = x ^ n
+  | 0 => by simp [tablePow, hone]
+  | n + 1 => by
+      simp [tablePow, hmul, tablePow_eq_pow_of_table hone hmul x n, pow_succ]
+
 /-- Evaluate a coordinate vector against candidate generators in a finite
 multiplication table. -/
 def tableElementOfCoords {α : Type*} (mul : α → α → α) (one : α) :
