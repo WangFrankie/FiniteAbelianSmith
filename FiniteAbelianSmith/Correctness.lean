@@ -591,6 +591,444 @@ theorem primaryInvariantPowersOfValidTable_eq_countEq_of_killedCardProfile
   rw [tablePrimaryRankAtLeast_eq_primeMultiplicity_card_killed_sub]
   exact hrank k
 
+/-- If a valid table is equivalent to a cyclic product decomposition, then its
+executable invariant factors are the primary-component combiner applied to the
+decomposition exponent profiles for the table-cardinality primes. -/
+theorem invariantFactorsOfValidTable_eq_decompositionPrimaryComponents
+    {G : Type*} [CommGroup G] [DecidableEq G] (table : ValidMulTable G)
+    {ι : Type*} [Fintype ι] [DecidableEq ι] {n : ι → ℕ}
+    (hn : ∀ i, n i ≠ 0)
+    (hstructure : Nonempty (G ≃* ((i : ι) → Multiplicative (ZMod (n i))))) :
+    table.invariantFactors =
+      invariantFactorsOfPrimaryComponents
+        ((distinctPrimeFactors table.elems.length).map fun p =>
+          (positiveIndices (primeMultiplicity p table.elems.length)).flatMap fun k =>
+            List.replicate (exponentCountEq (primaryExponentsOfDecomposition n p) k)
+              (p ^ k)) := by
+  unfold ValidMulTable.invariantFactors invariantFactorsOfMulTable
+  letI : Fintype G := table.fintype
+  congr 1
+  apply List.map_congr_left
+  intro p hp
+  apply primaryInvariantPowersOfValidTable_eq_countEq_of_killedCardProfile
+  intro k
+  unfold ValidMulTable.killedCard
+  exact killedCardRank_eq_primaryRankAtLeastOfDecomposition
+    (G := G) (n := n) hn hstructure (prime_of_mem_distinctPrimeFactors hp) k
+
+/-- The cardinality of a finite indexed product of cyclic factors is the product
+of their orders. -/
+theorem natCard_cyclicProduct_eq_prod_orders
+    {ι : Type*} [Fintype ι] (n : ι → ℕ) :
+    Nat.card ((i : ι) → Multiplicative (ZMod (n i))) = ∏ i, n i := by
+  rw [Nat.card_pi]
+  apply Finset.prod_congr rfl
+  intro i _
+  rw [Nat.card_congr (Multiplicative.toAdd : Multiplicative (ZMod (n i)) ≃ ZMod (n i))]
+  exact Nat.card_zmod (n i)
+
+/-- Multiplicative form of `ZMod.prodEquivPi`, used for CRT splitting of cyclic
+factors into coprime cyclic factors. -/
+noncomputable def multiplicativeZModProdEquivPi
+    {ι : Type*} [Fintype ι] (a : ι → ℕ)
+    (coprime : Pairwise (Function.onFun Nat.Coprime a)) :
+    Multiplicative (ZMod (∏ i, a i)) ≃* ((i : ι) → Multiplicative (ZMod (a i))) :=
+  AddEquiv.toMultiplicative ((ZMod.prodEquivPi a coprime).toAddEquiv)
+
+/-- Prime-power factors attached to distinct prime factors of `n` are pairwise
+coprime. -/
+theorem primaryPowerFactors_pairwise_coprime (n : ℕ) :
+    Pairwise (Function.onFun Nat.Coprime
+      (fun p : {p // p ∈ distinctPrimeFactors n} => p.1 ^ primeMultiplicity p.1 n)) := by
+  intro p q hpq
+  apply Nat.Coprime.pow
+  have hpprime : p.1.Prime := prime_of_mem_distinctPrimeFactors p.2
+  have hqprime : q.1.Prime := prime_of_mem_distinctPrimeFactors q.2
+  rw [hpprime.coprime_iff_not_dvd]
+  intro hdiv
+  have hpqval : p.1 = q.1 := (Nat.prime_dvd_prime_iff_eq hpprime hqprime).mp hdiv
+  exact hpq (Subtype.ext hpqval)
+
+/-- The product of the primary powers attached to all distinct prime factors of
+`n` is `n`. -/
+theorem prod_primaryPowerFactors_eq (n : ℕ) (hn : n ≠ 0) :
+    (∏ p : {p // p ∈ distinctPrimeFactors n}, p.1 ^ primeMultiplicity p.1 n) = n := by
+  apply Nat.eq_of_factorization_eq
+  · apply Finset.prod_ne_zero_iff.mpr
+    intro p _
+    exact pow_ne_zero _ (prime_of_mem_distinctPrimeFactors p.2).ne_zero
+  · exact hn
+  intro q
+  rw [Nat.factorization_prod_apply]
+  · by_cases hqmem : q ∈ distinctPrimeFactors n
+    · have hqprime : q.Prime := prime_of_mem_distinctPrimeFactors hqmem
+      rw [show
+        (∑ x : {p // p ∈ distinctPrimeFactors n},
+            (x.1 ^ primeMultiplicity x.1 n).factorization q) =
+          (q ^ primeMultiplicity q n).factorization q by
+        have hsum :
+            (∑ x : {p // p ∈ distinctPrimeFactors n},
+                (x.1 ^ primeMultiplicity x.1 n).factorization q) =
+              (((⟨q, hqmem⟩ : {p // p ∈ distinctPrimeFactors n}).1 ^
+                primeMultiplicity ((⟨q, hqmem⟩ : {p // p ∈ distinctPrimeFactors n}).1) n)
+                  ).factorization q := by
+          apply Finset.sum_eq_single (⟨q, hqmem⟩ : {p // p ∈ distinctPrimeFactors n})
+          · intro b _ hb
+            have hbne : b.1 ≠ q := by
+              intro h
+              exact hb (Subtype.ext h)
+            rw [Nat.Prime.factorization_pow (prime_of_mem_distinctPrimeFactors b.2)]
+            simp [hbne]
+          · intro hnot
+            exact (hnot (Finset.mem_univ _)).elim
+        simpa using hsum]
+      rw [Nat.Prime.factorization_pow hqprime]
+      simp [primeMultiplicity, Nat.primeFactorsList_count_eq]
+    · have hqcount : primeMultiplicity q n = 0 := by
+        unfold primeMultiplicity
+        exact List.count_eq_zero.mpr (by
+          intro hmem
+          exact hqmem (by simpa [distinctPrimeFactors, List.mem_eraseDups] using hmem))
+      have hleft :
+          (∑ x : {p // p ∈ distinctPrimeFactors n},
+              (x.1 ^ primeMultiplicity x.1 n).factorization q) = 0 := by
+        apply Finset.sum_eq_zero
+        intro p _
+        have hpne : p.1 ≠ q := by
+          intro h
+          apply hqmem
+          simpa [h] using p.2
+        rw [Nat.Prime.factorization_pow (prime_of_mem_distinctPrimeFactors p.2)]
+        simp [hpne]
+      rw [hleft]
+      simpa [primeMultiplicity, Nat.primeFactorsList_count_eq] using hqcount.symm
+  · intro p _
+    exact pow_ne_zero _ (prime_of_mem_distinctPrimeFactors p.2).ne_zero
+
+/-- CRT splitting of one cyclic factor into its primary-power factors. -/
+noncomputable def multiplicativeZModPrimaryPowerProductEquiv (n : ℕ) (hn : n ≠ 0) :
+    Multiplicative (ZMod n) ≃*
+      ((p : {p // p ∈ distinctPrimeFactors n}) →
+        Multiplicative (ZMod (p.1 ^ primeMultiplicity p.1 n))) := by
+  have hprod :
+      (∏ p : {p // p ∈ distinctPrimeFactors n}, p.1 ^ primeMultiplicity p.1 n) = n :=
+    prod_primaryPowerFactors_eq n hn
+  exact (AddEquiv.toMultiplicative ((ZMod.ringEquivCongr hprod.symm).toAddEquiv)).trans
+    (multiplicativeZModProdEquivPi
+      (fun p : {p // p ∈ distinctPrimeFactors n} => p.1 ^ primeMultiplicity p.1 n)
+      (primaryPowerFactors_pairwise_coprime n))
+
+/-- Apply the single-cyclic-factor CRT split across an indexed product of cyclic
+factors. -/
+noncomputable def cyclicProduct_mulEquiv_primaryPowerMatrix
+    {ι : Type*} [Fintype ι] (n : ι → ℕ) (hn : ∀ i, n i ≠ 0) :
+    ((i : ι) → Multiplicative (ZMod (n i))) ≃*
+      ((i : ι) → (p : {p // p ∈ distinctPrimeFactors (n i)}) →
+        Multiplicative (ZMod (p.1 ^ primeMultiplicity p.1 (n i)))) :=
+  MulEquiv.piCongrRight fun i => multiplicativeZModPrimaryPowerProductEquiv (n i) (hn i)
+
+/-- Flatten the two-level matrix of primary-power factors into a Sigma-indexed
+product. -/
+noncomputable def primaryPowerMatrix_mulEquiv_sigma {ι : Type*} (n : ι → ℕ) :
+    (((i : ι) → (p : {p // p ∈ distinctPrimeFactors (n i)}) →
+        Multiplicative (ZMod (p.1 ^ primeMultiplicity p.1 (n i))))) ≃*
+      ((x : Sigma fun i => {p // p ∈ distinctPrimeFactors (n i)}) →
+        Multiplicative (ZMod (x.2.1 ^ primeMultiplicity x.2.1 (n x.1)))) where
+  toFun f x := f x.1 x.2
+  invFun g i p := g ⟨i, p⟩
+  left_inv _ := rfl
+  right_inv _ := rfl
+  map_mul' _ _ := rfl
+
+/-- A prime appearing in one cyclic factor also appears among the prime factors
+of the total product order. -/
+theorem mem_distinctPrimeFactors_prod_of_mem_factor
+    {ι : Type*} [Fintype ι] {n : ι → ℕ} {N : ℕ}
+    (hN : N = ∏ i, n i) (hn : ∀ i, n i ≠ 0) {i : ι} {p : ℕ}
+    (hp : p ∈ distinctPrimeFactors (n i)) :
+    p ∈ distinctPrimeFactors N := by
+  have hpprime : p.Prime := prime_of_mem_distinctPrimeFactors hp
+  have hpFactors : p ∈ (n i).primeFactorsList := by
+    simpa [distinctPrimeFactors, List.mem_eraseDups] using hp
+  have hpdvd_i : p ∣ n i := ((Nat.mem_primeFactorsList (hn i)).mp hpFactors).2
+  have hpdvd_prod : p ∣ ∏ j, n j :=
+    dvd_trans hpdvd_i (Finset.dvd_prod_of_mem (fun j => n j) (Finset.mem_univ i))
+  have hNne : N ≠ 0 := by
+    rw [hN]
+    exact Finset.prod_ne_zero_iff.mpr (by
+      intro j _
+      exact hn j)
+  have hpFactorsN : p ∈ N.primeFactorsList :=
+    (Nat.mem_primeFactorsList hNne).mpr ⟨hpprime, by simpa [hN] using hpdvd_prod⟩
+  simpa [distinctPrimeFactors, List.mem_eraseDups] using hpFactorsN
+
+/-- Reindex local prime factors by the global prime and then by source cyclic
+factor. -/
+def localPrimaryIndexEquivGlobalPrime
+    {ι : Type*} [Fintype ι] (n : ι → ℕ) (hn : ∀ i, n i ≠ 0) {N : ℕ}
+    (hN : N = ∏ i, n i) :
+    (Sigma fun i => {p // p ∈ distinctPrimeFactors (n i)}) ≃
+      (Sigma fun p : {p // p ∈ distinctPrimeFactors N} =>
+        {i : ι // p.1 ∈ distinctPrimeFactors (n i)}) where
+  toFun x :=
+    ⟨⟨x.2.1, mem_distinctPrimeFactors_prod_of_mem_factor hN hn x.2.2⟩,
+      ⟨x.1, x.2.2⟩⟩
+  invFun x := ⟨x.2.1, ⟨x.1.1, x.2.2⟩⟩
+  left_inv x := by
+    rcases x with ⟨i, ⟨p, hp⟩⟩
+    rfl
+  right_inv x := by
+    rcases x with ⟨⟨p, hpN⟩, ⟨i, hp⟩⟩
+    simp
+
+/-- Reindex the flattened local primary-power product by global prime first. -/
+noncomputable def primaryPowerSigmaLocal_mulEquiv_globalPrime
+    {ι : Type*} [Fintype ι] (n : ι → ℕ) (hn : ∀ i, n i ≠ 0) {N : ℕ}
+    (hN : N = ∏ i, n i) :
+    ((x : Sigma fun i => {p // p ∈ distinctPrimeFactors (n i)}) →
+        Multiplicative (ZMod (x.2.1 ^ primeMultiplicity x.2.1 (n x.1)))) ≃*
+      ((x : Sigma fun p : {p // p ∈ distinctPrimeFactors N} =>
+          {i : ι // p.1 ∈ distinctPrimeFactors (n i)}) →
+        Multiplicative (ZMod (x.1.1 ^ primeMultiplicity x.1.1 (n x.2.1)))) where
+  toFun f x := f ((localPrimaryIndexEquivGlobalPrime n hn hN).symm x)
+  invFun g x := g ((localPrimaryIndexEquivGlobalPrime n hn hN) x)
+  left_inv f := by
+    funext x
+    rfl
+  right_inv g := by
+    funext x
+    simp [localPrimaryIndexEquivGlobalPrime]
+  map_mul' f g := by
+    funext x
+    rfl
+
+/-- Curry the global-prime Sigma product into a product over primes and then over
+cyclic factors containing that prime. -/
+noncomputable def globalPrimeSigma_mulEquiv_pi
+    {ι : Type*} [Fintype ι] (n : ι → ℕ) {N : ℕ} :
+    ((x : Sigma fun p : {p // p ∈ distinctPrimeFactors N} =>
+        {i : ι // p.1 ∈ distinctPrimeFactors (n i)}) →
+      Multiplicative (ZMod (x.1.1 ^ primeMultiplicity x.1.1 (n x.2.1)))) ≃*
+      ((p : {p // p ∈ distinctPrimeFactors N}) →
+        (i : {i : ι // p.1 ∈ distinctPrimeFactors (n i)}) →
+          Multiplicative (ZMod (p.1 ^ primeMultiplicity p.1 (n i.1)))) where
+  toFun f p i := f ⟨p, i⟩
+  invFun g x := g x.1 x.2
+  left_inv f := by
+    funext x
+    rfl
+  right_inv g := by
+    funext p i
+    rfl
+  map_mul' f g := by
+    funext p i
+    rfl
+
+/-- A positive prime multiplicity is the same as membership in the
+distinct-prime-factor list. -/
+theorem primeMultiplicity_pos_iff_mem_distinctPrimeFactors {n p : ℕ} :
+    0 < primeMultiplicity p n ↔ p ∈ distinctPrimeFactors n := by
+  rw [primeMultiplicity, distinctPrimeFactors]
+  constructor
+  · intro h
+    have hmem : p ∈ Nat.primeFactorsList n := List.count_pos_iff.mp h
+    simpa [List.mem_eraseDups] using hmem
+  · intro h
+    have hmem : p ∈ Nat.primeFactorsList n := by
+      simpa [List.mem_eraseDups] using h
+    exact List.count_pos_iff.mpr hmem
+
+/-- Reindex a fixed-prime row from prime-factor membership to positive exponent. -/
+def localPrimeFactorIndexEquivPositiveExponent {ι : Type*} (n : ι → ℕ) (p : ℕ) :
+    {i : ι // p ∈ distinctPrimeFactors (n i)} ≃
+      {i : ι // 0 < primeMultiplicity p (n i)} where
+  toFun i := ⟨i.1, primeMultiplicity_pos_iff_mem_distinctPrimeFactors.2 i.2⟩
+  invFun i := ⟨i.1, primeMultiplicity_pos_iff_mem_distinctPrimeFactors.1 i.2⟩
+  left_inv i := by
+    rcases i with ⟨i, hi⟩
+    simp
+  right_inv i := by
+    rcases i with ⟨i, hi⟩
+    simp
+
+/-- Reindex every global-prime row by positive exponent rather than factor-list
+membership. -/
+noncomputable def globalPrimeRows_mulEquiv_positiveExponentRows
+    {ι : Type*} [Fintype ι] (n : ι → ℕ) {N : ℕ} :
+    ((p : {p // p ∈ distinctPrimeFactors N}) →
+      (i : {i : ι // p.1 ∈ distinctPrimeFactors (n i)}) →
+        Multiplicative (ZMod (p.1 ^ primeMultiplicity p.1 (n i.1)))) ≃*
+      ((p : {p // p ∈ distinctPrimeFactors N}) →
+        (i : {i : ι // 0 < primeMultiplicity p.1 (n i)}) →
+          Multiplicative (ZMod (p.1 ^ primeMultiplicity p.1 (n i.1)))) where
+  toFun f p i := f p ((localPrimeFactorIndexEquivPositiveExponent n p.1).symm i)
+  invFun g p i := g p ((localPrimeFactorIndexEquivPositiveExponent n p.1) i)
+  left_inv f := by
+    funext p i
+    simp [localPrimeFactorIndexEquivPositiveExponent]
+  right_inv g := by
+    funext p i
+    simp [localPrimeFactorIndexEquivPositiveExponent]
+  map_mul' f g := by
+    funext p i
+    rfl
+
+/-- Primary-power row for one global prime in the cyclic decomposition. -/
+noncomputable def primaryComponentRowOfDecomposition {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (n : ι → ℕ) (N p : ℕ) : List ℕ :=
+  (positiveIndices (primeMultiplicity p N)).flatMap fun k =>
+    List.replicate (exponentCountEq (primaryExponentsOfDecomposition n p) k) (p ^ k)
+
+/-- Primary-power rows for all global primes in the cyclic decomposition. -/
+noncomputable def primaryComponentRowsOfDecomposition {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (n : ι → ℕ) (N : ℕ) : List (List ℕ) :=
+  (distinctPrimeFactors N).map fun p => primaryComponentRowOfDecomposition n N p
+
+/-- Rowwise normalization to the standard primary-component row products. -/
+theorem positiveExponentRows_mulEquiv_primaryComponentRows
+    {ι : Type*} [Fintype ι] [DecidableEq ι] (n : ι → ℕ) (hn : ∀ i, n i ≠ 0)
+    {N : ℕ}
+    (hN : N = ∏ i, n i) :
+    Nonempty (((p : {p // p ∈ distinctPrimeFactors N}) →
+      (i : {i : ι // 0 < primeMultiplicity p.1 (n i)}) →
+        Multiplicative (ZMod (p.1 ^ primeMultiplicity p.1 (n i.1)))) ≃*
+          ((p : {p // p ∈ distinctPrimeFactors N}) →
+            standardZModProduct (primaryComponentRowOfDecomposition n N p.1))) := by
+  -- Remaining rowwise normalization: for each fixed global prime, order the
+  -- positive local exponents and identify the arbitrary finite product with the
+  -- recursive row product listed by exact exponent multiplicity.
+  sorry
+
+/-- Combine standard primary-component rows into the columnwise invariant-factor
+standard product. -/
+theorem primaryComponentRows_mulEquiv_standardZModProduct_decompositionPrimaryComponents
+    {ι : Type*} [Fintype ι] [DecidableEq ι] (n : ι → ℕ) (hn : ∀ i, n i ≠ 0)
+    {N : ℕ}
+    (hN : N = ∏ i, n i) :
+    Nonempty (((p : {p // p ∈ distinctPrimeFactors N}) →
+      standardZModProduct (primaryComponentRowOfDecomposition n N p.1)) ≃*
+        standardZModProduct
+          (invariantFactorsOfPrimaryComponents (primaryComponentRowsOfDecomposition n N))) := by
+  -- Remaining columnwise normalization: combine the per-prime primary rows into
+  -- invariant factors using CRT across pairwise-coprime prime powers and the
+  -- repo's recursive `standardZModProduct`.
+  sorry
+
+/-- The remaining positive-exponent row regrouping step.  Its source is already
+indexed by global prime and by precisely those cyclic factors with nonzero
+`p`-exponent. -/
+theorem positiveExponentRows_mulEquiv_standardZModProduct_decompositionPrimaryComponents
+    {ι : Type*} [Fintype ι] [DecidableEq ι] (n : ι → ℕ) (hn : ∀ i, n i ≠ 0)
+    {N : ℕ}
+    (hN : N = ∏ i, n i) :
+    Nonempty (((p : {p // p ∈ distinctPrimeFactors N}) →
+      (i : {i : ι // 0 < primeMultiplicity p.1 (n i)}) →
+        Multiplicative (ZMod (p.1 ^ primeMultiplicity p.1 (n i.1)))) ≃*
+          standardZModProduct
+            (invariantFactorsOfPrimaryComponents
+              ((distinctPrimeFactors N).map fun p =>
+                (positiveIndices (primeMultiplicity p N)).flatMap fun k =>
+                  List.replicate (exponentCountEq (primaryExponentsOfDecomposition n p) k)
+                    (p ^ k)))) := by
+  rcases positiveExponentRows_mulEquiv_primaryComponentRows n hn hN with ⟨eRows⟩
+  rcases primaryComponentRows_mulEquiv_standardZModProduct_decompositionPrimaryComponents
+      n hn hN with
+    ⟨eCombine⟩
+  simpa [primaryComponentRowsOfDecomposition, primaryComponentRowOfDecomposition] using
+    (show Nonempty (((p : {p // p ∈ distinctPrimeFactors N}) →
+      (i : {i : ι // 0 < primeMultiplicity p.1 (n i)}) →
+        Multiplicative (ZMod (p.1 ^ primeMultiplicity p.1 (n i.1)))) ≃*
+          standardZModProduct
+            (invariantFactorsOfPrimaryComponents (primaryComponentRowsOfDecomposition n N))) from
+      ⟨eRows.trans eCombine⟩)
+
+/-- The remaining rowwise global-prime regrouping step: for each global prime,
+sort the nonzero local primary powers into exponent-count order, then combine
+the prime-primary rows columnwise into invariant factors. -/
+theorem globalPrimeRows_mulEquiv_standardZModProduct_decompositionPrimaryComponents
+    {ι : Type*} [Fintype ι] [DecidableEq ι] (n : ι → ℕ) (hn : ∀ i, n i ≠ 0)
+    {N : ℕ}
+    (hN : N = ∏ i, n i) :
+    Nonempty (((p : {p // p ∈ distinctPrimeFactors N}) →
+      (i : {i : ι // p.1 ∈ distinctPrimeFactors (n i)}) →
+        Multiplicative (ZMod (p.1 ^ primeMultiplicity p.1 (n i.1)))) ≃*
+          standardZModProduct
+            (invariantFactorsOfPrimaryComponents
+              ((distinctPrimeFactors N).map fun p =>
+                (positiveIndices (primeMultiplicity p N)).flatMap fun k =>
+                  List.replicate (exponentCountEq (primaryExponentsOfDecomposition n p) k)
+                    (p ^ k)))) := by
+  rcases positiveExponentRows_mulEquiv_standardZModProduct_decompositionPrimaryComponents
+      n hn hN with
+    ⟨ePositiveRows⟩
+  exact ⟨(globalPrimeRows_mulEquiv_positiveExponentRows n).trans ePositiveRows⟩
+
+/-- The remaining global-prime regrouping step: after CRT splitting and
+local-to-global reindexing, group equal-prime primary cyclic factors and turn the
+columnwise invariant factors into the recursive standard product target. -/
+theorem globalPrimePrimaryProduct_mulEquiv_standardZModProduct_decompositionPrimaryComponents
+    {ι : Type*} [Fintype ι] [DecidableEq ι] (n : ι → ℕ) (hn : ∀ i, n i ≠ 0)
+    {N : ℕ}
+    (hN : N = ∏ i, n i) :
+    Nonempty (((x : Sigma fun p : {p // p ∈ distinctPrimeFactors N} =>
+        {i : ι // p.1 ∈ distinctPrimeFactors (n i)}) →
+      Multiplicative (ZMod (x.1.1 ^ primeMultiplicity x.1.1 (n x.2.1)))) ≃*
+        standardZModProduct
+          (invariantFactorsOfPrimaryComponents
+            ((distinctPrimeFactors N).map fun p =>
+              (positiveIndices (primeMultiplicity p N)).flatMap fun k =>
+                List.replicate (exponentCountEq (primaryExponentsOfDecomposition n p) k)
+                  (p ^ k)))) := by
+  rcases globalPrimeRows_mulEquiv_standardZModProduct_decompositionPrimaryComponents
+      n hn hN with
+    ⟨eRows⟩
+  exact ⟨(globalPrimeSigma_mulEquiv_pi n).trans eRows⟩
+
+/-- The remaining structural normalization theorem for cyclic product
+decompositions.
+
+It converts mathlib's indexed cyclic product into the repo's recursive standard
+product attached to the invariant factors obtained by grouping the same cyclic
+orders into primary components and applying the columnwise invariant-factor
+combiner. -/
+theorem cyclicProduct_mulEquiv_standardZModProduct_decompositionPrimaryComponents_of_prod_orders
+    {ι : Type*} [Fintype ι] [DecidableEq ι] (n : ι → ℕ) (hn : ∀ i, 1 < n i)
+    {N : ℕ}
+    (hN : N = ∏ i, n i) :
+    Nonempty (((i : ι) → Multiplicative (ZMod (n i))) ≃*
+      standardZModProduct
+        (invariantFactorsOfPrimaryComponents
+          ((distinctPrimeFactors N).map fun p =>
+            (positiveIndices (primeMultiplicity p N)).flatMap fun k =>
+              List.replicate (exponentCountEq (primaryExponentsOfDecomposition n p) k)
+                (p ^ k)))) := by
+  have hn0 : ∀ i, n i ≠ 0 := fun i => Nat.ne_of_gt (lt_trans Nat.zero_lt_one (hn i))
+  rcases globalPrimePrimaryProduct_mulEquiv_standardZModProduct_decompositionPrimaryComponents
+      n hn0 hN with
+    ⟨eGlobal⟩
+  exact
+    ⟨(cyclicProduct_mulEquiv_primaryPowerMatrix n hn0).trans
+      ((primaryPowerMatrix_mulEquiv_sigma n).trans
+        ((primaryPowerSigmaLocal_mulEquiv_globalPrime n hn0 hN).trans eGlobal))⟩
+
+/-- Version of
+`cyclicProduct_mulEquiv_standardZModProduct_decompositionPrimaryComponents_of_prod_orders`
+whose cardinality hypothesis is phrased as `Nat.card` of the cyclic product. -/
+theorem cyclicProduct_mulEquiv_standardZModProduct_decompositionPrimaryComponents
+    {ι : Type*} [Fintype ι] [DecidableEq ι] (n : ι → ℕ) (hn : ∀ i, 1 < n i)
+    {N : ℕ}
+    (hN : N = Nat.card ((i : ι) → Multiplicative (ZMod (n i)))) :
+    Nonempty (((i : ι) → Multiplicative (ZMod (n i))) ≃*
+      standardZModProduct
+        (invariantFactorsOfPrimaryComponents
+          ((distinctPrimeFactors N).map fun p =>
+            (positiveIndices (primeMultiplicity p N)).flatMap fun k =>
+              List.replicate (exponentCountEq (primaryExponentsOfDecomposition n p) k)
+                (p ^ k)))) := by
+  apply cyclicProduct_mulEquiv_standardZModProduct_decompositionPrimaryComponents_of_prod_orders
+    n hn
+  exact hN.trans (natCard_cyclicProduct_eq_prod_orders n)
+
 /-- A valid table whose certificate-aware search succeeds is classified by the
 computed invariant factors. -/
 theorem invariantFactorsOfMulTable_correct_of_certifiedSearch
@@ -646,23 +1084,53 @@ theorem invariantFactorsOfMulTable_correct {G : Type*} [CommGroup G] [DecidableE
   haveI : Finite G := table.finite
   classical
   rcases CommGroup.equiv_prod_multiplicative_zmod_of_finite G with
-    ⟨ι, hι, n, _hn, hstructure⟩
+    ⟨ι, hι, n, hn, hstructure⟩
   letI : Fintype ι := hι
-  have hprimary : ∀ p,
+  have hn_ne_zero : ∀ i, n i ≠ 0 := fun i => ne_of_gt (lt_trans Nat.zero_lt_one (hn i))
+  have hprimary : ∀ p, p.Prime →
       primaryInvariantPowersOfMulTable table.elems table.tableOne table.tableMul p =
         (positiveIndices (primeMultiplicity p table.elems.length)).flatMap fun k =>
           List.replicate (exponentCountEq (primaryExponentsOfDecomposition n p) k) (p ^ k) := by
-    intro p
+    intro p hp
     apply primaryInvariantPowersOfValidTable_eq_countEq_of_killedCardProfile
     intro k
     unfold ValidMulTable.killedCard
     exact killedCardRank_eq_primaryRankAtLeastOfDecomposition
-      (G := G) (n := n) hstructure p k
+      (G := G) (n := n) hn_ne_zero hstructure hp k
+  have hFactors :
+      table.invariantFactors =
+        invariantFactorsOfPrimaryComponents
+          ((distinctPrimeFactors table.elems.length).map fun p =>
+            (positiveIndices (primeMultiplicity p table.elems.length)).flatMap fun k =>
+              List.replicate (exponentCountEq (primaryExponentsOfDecomposition n p) k)
+                (p ^ k)) :=
+    invariantFactorsOfValidTable_eq_decompositionPrimaryComponents table hn_ne_zero hstructure
+  rcases hstructure with ⟨eDecomp⟩
+  have hTableLength : table.elems.length = Fintype.card G := by
+    have hcard : table.elems.toFinset.card = table.elems.length :=
+      List.toFinset_card_of_nodup table.elems_nodup
+    have hfinset : table.elems.toFinset = (Finset.univ : Finset G) := by
+      ext x
+      simp [table.elems_complete x]
+    calc
+      table.elems.length = table.elems.toFinset.card := hcard.symm
+      _ = Fintype.card G := by rw [hfinset, Finset.card_univ]
+  have hProductCard :
+      table.elems.length = Nat.card ((i : ι) → Multiplicative (ZMod (n i))) := by
+    calc
+      table.elems.length = Fintype.card G := hTableLength
+      _ = Nat.card G := (Nat.card_eq_fintype_card (α := G)).symm
+      _ = Nat.card ((i : ι) → Multiplicative (ZMod (n i))) :=
+        Nat.card_congr eDecomp.toEquiv
+  rcases cyclicProduct_mulEquiv_standardZModProduct_decompositionPrimaryComponents
+      n hn hProductCard with ⟨eNormalize⟩
+  rw [hFactors]
+  exact ⟨eDecomp.trans eNormalize⟩
   -- Remaining mathematical step: prove that the killed-count output agrees with
   -- the invariant-factor decomposition supplied by the finite abelian group
-  -- structure theorem. The local fact `hprimary` is now the precise bridge from
-  -- that decomposition's killed profile to each executable primary component.
-  sorry
+  -- structure theorem. The local facts `hprimary` and `hFactors` are now the
+  -- precise bridge from that decomposition's killed profile to each executable
+  -- primary component and to the combined invariant-factor list.
 
 /-- Extract the certified multiplicative equivalence supplied by
 `invariantFactorsOfMulTable_correct`. -/
