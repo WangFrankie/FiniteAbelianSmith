@@ -904,16 +904,16 @@ theorem positiveExponentRow_mulEquiv_orderList
   -- `standardZModProduct`.
   sorry
 
-/-- The fixed-prime positive-exponent row orders are exactly the primary row
-listed by exponent multiplicity. -/
-theorem positiveExponentRowOrders_eq_primaryComponentRow
+/-- The fixed-prime positive-exponent row product is equivalent to the primary
+row product listed by exponent multiplicity. -/
+theorem positiveExponentRowOrderList_mulEquiv_primaryComponentRow
     {ι : Type*} [Fintype ι] [DecidableEq ι] (n : ι → ℕ) (hn : ∀ i, n i ≠ 0)
     {N : ℕ} (hN : N = ∏ i, n i) (p : {p // p ∈ distinctPrimeFactors N}) :
-    positiveExponentRowOrdersOfDecomposition n p.1 =
-      primaryComponentRowOfDecomposition n N p.1 := by
-  -- Remaining list-normalization bridge: the `Fintype` enumeration of positive
-  -- local exponents has the same exponent multiplicities as the explicit
-  -- `positiveIndices`/`List.replicate` row.
+    Nonempty (standardZModProduct (positiveExponentRowOrdersOfDecomposition n p.1) ≃*
+      standardZModProduct (primaryComponentRowOfDecomposition n N p.1)) := by
+  -- Remaining row-order bridge: the `Fintype` enumeration of positive local
+  -- exponents is a permutation of the explicit `positiveIndices`/`List.replicate`
+  -- row, so the corresponding recursive standard products are equivalent.
   sorry
 
 /-- Rowwise normalization for one fixed global prime. -/
@@ -924,9 +924,9 @@ theorem positiveExponentRow_mulEquiv_primaryComponentRow
     Nonempty (((i : {i : ι // 0 < primeMultiplicity p.1 (n i)}) →
       Multiplicative (ZMod (p.1 ^ primeMultiplicity p.1 (n i.1)))) ≃*
         standardZModProduct (primaryComponentRowOfDecomposition n N p.1)) := by
-  rcases positiveExponentRow_mulEquiv_orderList n p.1 with ⟨e⟩
-  rw [← positiveExponentRowOrders_eq_primaryComponentRow n hn hN p]
-  exact ⟨e⟩
+  rcases positiveExponentRow_mulEquiv_orderList n p.1 with ⟨eOrder⟩
+  rcases positiveExponentRowOrderList_mulEquiv_primaryComponentRow n hn hN p with ⟨eRow⟩
+  exact ⟨eOrder.trans eRow⟩
 
 /-- Rowwise normalization to the standard primary-component row products. -/
 theorem positiveExponentRows_mulEquiv_primaryComponentRows
