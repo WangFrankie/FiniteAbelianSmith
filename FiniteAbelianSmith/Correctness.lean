@@ -884,6 +884,38 @@ noncomputable def primaryComponentRowsOfDecomposition {ι : Type*} [Fintype ι] 
     (n : ι → ℕ) (N : ℕ) : List (List ℕ) :=
   (distinctPrimeFactors N).map fun p => primaryComponentRowOfDecomposition n N p
 
+/-- Orders in the fixed-prime positive-exponent row, in the `Fintype`
+enumeration order. -/
+noncomputable def positiveExponentRowOrdersOfDecomposition {ι : Type*} [Fintype ι]
+    (n : ι → ℕ) (p : ℕ) : List ℕ :=
+  (Finset.univ : Finset {i : ι // 0 < primeMultiplicity p (n i)}).toList.map fun i =>
+    p ^ primeMultiplicity p (n i.1)
+
+/-- An arbitrary finite product of cyclic prime-power factors is equivalent to
+this repo's recursive standard product over the corresponding enumerated order
+list. -/
+theorem positiveExponentRow_mulEquiv_orderList
+    {ι : Type*} [Fintype ι] (n : ι → ℕ) (p : ℕ) :
+    Nonempty (((i : {i : ι // 0 < primeMultiplicity p (n i)}) →
+      Multiplicative (ZMod (p ^ primeMultiplicity p (n i.1)))) ≃*
+        standardZModProduct (positiveExponentRowOrdersOfDecomposition n p)) := by
+  -- Remaining finite-product bridge: recursively peel the `Fintype`
+  -- enumeration and associate the resulting `Pi` product with
+  -- `standardZModProduct`.
+  sorry
+
+/-- The fixed-prime positive-exponent row orders are exactly the primary row
+listed by exponent multiplicity. -/
+theorem positiveExponentRowOrders_eq_primaryComponentRow
+    {ι : Type*} [Fintype ι] [DecidableEq ι] (n : ι → ℕ) (hn : ∀ i, n i ≠ 0)
+    {N : ℕ} (hN : N = ∏ i, n i) (p : {p // p ∈ distinctPrimeFactors N}) :
+    positiveExponentRowOrdersOfDecomposition n p.1 =
+      primaryComponentRowOfDecomposition n N p.1 := by
+  -- Remaining list-normalization bridge: the `Fintype` enumeration of positive
+  -- local exponents has the same exponent multiplicities as the explicit
+  -- `positiveIndices`/`List.replicate` row.
+  sorry
+
 /-- Rowwise normalization for one fixed global prime. -/
 theorem positiveExponentRow_mulEquiv_primaryComponentRow
     {ι : Type*} [Fintype ι] [DecidableEq ι] (n : ι → ℕ) (hn : ∀ i, n i ≠ 0)
@@ -892,10 +924,9 @@ theorem positiveExponentRow_mulEquiv_primaryComponentRow
     Nonempty (((i : {i : ι // 0 < primeMultiplicity p.1 (n i)}) →
       Multiplicative (ZMod (p.1 ^ primeMultiplicity p.1 (n i.1)))) ≃*
         standardZModProduct (primaryComponentRowOfDecomposition n N p.1)) := by
-  -- Remaining fixed-prime row normalization: order the positive local
-  -- exponents and identify the arbitrary finite product with the recursive row
-  -- product listed by exact exponent multiplicity.
-  sorry
+  rcases positiveExponentRow_mulEquiv_orderList n p.1 with ⟨e⟩
+  rw [← positiveExponentRowOrders_eq_primaryComponentRow n hn hN p]
+  exact ⟨e⟩
 
 /-- Rowwise normalization to the standard primary-component row products. -/
 theorem positiveExponentRows_mulEquiv_primaryComponentRows
