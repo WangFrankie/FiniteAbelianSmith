@@ -884,6 +884,19 @@ noncomputable def primaryComponentRowsOfDecomposition {ι : Type*} [Fintype ι] 
     (n : ι → ℕ) (N : ℕ) : List (List ℕ) :=
   (distinctPrimeFactors N).map fun p => primaryComponentRowOfDecomposition n N p
 
+/-- Rowwise normalization for one fixed global prime. -/
+theorem positiveExponentRow_mulEquiv_primaryComponentRow
+    {ι : Type*} [Fintype ι] [DecidableEq ι] (n : ι → ℕ) (hn : ∀ i, n i ≠ 0)
+    {N : ℕ}
+    (hN : N = ∏ i, n i) (p : {p // p ∈ distinctPrimeFactors N}) :
+    Nonempty (((i : {i : ι // 0 < primeMultiplicity p.1 (n i)}) →
+      Multiplicative (ZMod (p.1 ^ primeMultiplicity p.1 (n i.1)))) ≃*
+        standardZModProduct (primaryComponentRowOfDecomposition n N p.1)) := by
+  -- Remaining fixed-prime row normalization: order the positive local
+  -- exponents and identify the arbitrary finite product with the recursive row
+  -- product listed by exact exponent multiplicity.
+  sorry
+
 /-- Rowwise normalization to the standard primary-component row products. -/
 theorem positiveExponentRows_mulEquiv_primaryComponentRows
     {ι : Type*} [Fintype ι] [DecidableEq ι] (n : ι → ℕ) (hn : ∀ i, n i ≠ 0)
@@ -894,10 +907,9 @@ theorem positiveExponentRows_mulEquiv_primaryComponentRows
         Multiplicative (ZMod (p.1 ^ primeMultiplicity p.1 (n i.1)))) ≃*
           ((p : {p // p ∈ distinctPrimeFactors N}) →
             standardZModProduct (primaryComponentRowOfDecomposition n N p.1))) := by
-  -- Remaining rowwise normalization: for each fixed global prime, order the
-  -- positive local exponents and identify the arbitrary finite product with the
-  -- recursive row product listed by exact exponent multiplicity.
-  sorry
+  classical
+  let e := fun p => Classical.choice (positiveExponentRow_mulEquiv_primaryComponentRow n hn hN p)
+  exact ⟨MulEquiv.piCongrRight e⟩
 
 /-- Combine standard primary-component rows into the columnwise invariant-factor
 standard product. -/
