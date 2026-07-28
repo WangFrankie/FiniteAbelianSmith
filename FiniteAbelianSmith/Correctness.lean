@@ -1088,9 +1088,9 @@ theorem standardZModProduct_mulEquiv_invariantFactorsOfPrimaryComponentsRaw
     (components : List (List ℕ)) :
     Nonempty (standardZModProduct (invariantFactorsOfPrimaryComponentsRaw components) ≃*
       standardZModProduct (invariantFactorsOfPrimaryComponents components)) := by
-  simpa [invariantFactorsOfPrimaryComponents] using
-    standardZModProduct_mulEquiv_filter_ne_one
-      (invariantFactorsOfPrimaryComponentsRaw components)
+  unfold invariantFactorsOfPrimaryComponents
+  exact standardZModProduct_mulEquiv_filter_ne_one
+    (invariantFactorsOfPrimaryComponentsRaw components)
 
 /-- Columnwise CRT for two equal-length uniform listed products. -/
 theorem listedZModProduct_prodMulEquiv_zipWith :
@@ -1231,10 +1231,12 @@ theorem positiveExponentRowOrders_perm_subtypeUniv
       ((Finset.univ : Finset {i : ι // 0 < primeMultiplicity p (n i)}).toList.map fun i =>
         p ^ primeMultiplicity p (n i.1)) := by
   unfold positiveExponentRowOrdersOfDecomposition
-  simpa [List.map_ofFn, Function.comp] using
+  convert
     ((ofFn_finiteEquivFin_symm_perm_univ_toList
       {i : ι // 0 < primeMultiplicity p (n i)}).map fun i =>
-        p ^ primeMultiplicity p (n i.1))
+        p ^ primeMultiplicity p (n i.1)) using 1
+  · rw [List.map_ofFn]
+    congr 1
 
 /-- Move a `map` past a `filter` when the predicate is applied after another
 map. -/
@@ -1578,13 +1580,7 @@ theorem positiveExponentRows_mulEquiv_standardZModProduct_decompositionPrimaryCo
   rcases primaryComponentRows_mulEquiv_standardZModProduct_decompositionPrimaryComponents
       n hn hN with
     ⟨eCombine⟩
-  simpa [primaryComponentRowsOfDecomposition, primaryComponentRowOfDecomposition] using
-    (show Nonempty (((p : {p // p ∈ distinctPrimeFactors N}) →
-      (i : {i : ι // 0 < primeMultiplicity p.1 (n i)}) →
-        Multiplicative (ZMod (p.1 ^ primeMultiplicity p.1 (n i.1)))) ≃*
-          standardZModProduct
-            (invariantFactorsOfPrimaryComponents (primaryComponentRowsOfDecomposition n N))) from
-      ⟨eRows.trans eCombine⟩)
+  exact ⟨eRows.trans eCombine⟩
 
 /-- The remaining rowwise global-prime regrouping step: for each global prime,
 sort the nonzero local primary powers into exponent-count order, then combine
