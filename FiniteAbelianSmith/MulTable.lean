@@ -380,7 +380,7 @@ theorem map_tableMul_of_certificateDataChecks {G : Type*} [Mul G] [DecidableEq G
           ∀ x ∈ sourceElems, ∀ y ∈ sourceElems,
             result.toFun tableMul one (tableMul x y) =
               result.toFun tableMul one x * result.toFun tableMul one y := by
-    simpa [verifies, tableGeneratorsDefineStandardMulEquiv, tableMapIsStandardMulEquiv,
+    simpa [toFun, verifies, tableGeneratorsDefineStandardMulEquiv, tableMapIsStandardMulEquiv,
       tableMapIsMulEquiv, Bool.and_eq_true, List.all_eq_true] using hverify
   exact hmap.2.2 x (source_complete x) y (source_complete y)
 
